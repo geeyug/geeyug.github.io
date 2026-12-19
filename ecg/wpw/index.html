@@ -45,6 +45,12 @@ h1{font-size:19px;font-weight:700;margin:0;text-wrap:balance;word-break:keep-all
 .lab.m{color:var(--mitral)} .lab.t{color:var(--tricuspid)} .lab.dir{font-weight:500;color:var(--muted);font-size:12px}
 .lab.ld{font-family:var(--mono);font-weight:600;font-size:13px} .lab.hot{background:var(--hot-bg);color:var(--hot);outline:1.5px solid var(--hot)}
 .lab.note{font-weight:500;color:var(--muted);font-size:11.5px}
+.lab.wv{display:flex;flex-direction:column;align-items:center;padding:2px 4px;line-height:1.25}
+.lab[hidden]{display:none}
+.lab.wv svg{display:block;width:72px;height:48px} .lab.wv.dw svg{width:92px;height:50px}
+.lab.wv .base{stroke:var(--line);stroke-width:1} .lab.wv .tr{fill:none;stroke:var(--fg);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.lab.wv .dl{fill:none;stroke:var(--vector);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.lab.wv.hot::after{content:'transition';font-family:var(--sans);font-size:10.5px} .lab.wv.dw.hot::after{content:'delta wave'}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
 .bar .sp{flex:1 1 auto}
 button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 11px;cursor:pointer}
@@ -86,11 +92,8 @@ input[type=range]{flex:1 1 140px;min-width:100px;accent-color:var(--vector)}
 .reach .track{position:relative;height:8px;border-radius:4px;background:var(--line);margin:6px 0 2px}
 .reach .fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--lit)}
 .reach .tick{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;border-radius:2px;background:var(--fg)}
-.leads.std{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.leads .grp{grid-column:span 2;font-size:12px;color:var(--muted);margin-bottom:-2px}
 .more{margin-top:6px}
-@media (max-width:600px){ .sites.four button{flex:1 1 45%} .leads.std{gap:4px} .leads.std .lead{padding:4px 5px 2px}
-  .leads.std .lead .tag{float:none;display:block;font-size:10.5px;line-height:1.2} }
+@media (max-width:600px){ .sites.four button{flex:1 1 45%} .lab.wv{padding:1px 2px} .lab.wv svg{width:40px;height:28px} .lab.wv.hot::after{font-size:9.5px} .lab.wv.dw svg{width:64px;height:36px} }
 .foot{font-size:12px;color:var(--muted);margin:6px 0 0}
 .about summary,.more summary{font-size:12px;color:var(--muted);cursor:pointer;width:fit-content;text-decoration:underline;text-underline-offset:2px;list-style:none}
 .about summary::-webkit-details-marker,.more summary::-webkit-details-marker{display:none}
@@ -138,11 +141,13 @@ input[type=range]{flex:1 1 140px;min-width:100px;accent-color:var(--vector)}
 
   <div class="panel">
     <div class="steps" role="group" aria-label="단계">
-      <button type="button" id="step-1" data-step="1"><b>처음 봐야 할 것: V1</b><span>Mitral ring 인가, Tricuspid ring 인가</span></button>
-      <button type="button" id="step-2" data-step="2"><b>Mitral</b><span>V1 positive</span></button>
-      <button type="button" id="step-3" data-step="3"><b>Tricuspid</b><span>V1 negative</span></button>
+      <button type="button" id="step-1" data-step="1"><b>처음 봐야 할 것: V1 의 delta wave</b><span>QRS 전체가 아니라 delta wave 의 방향 — Mitral ring 인가, Tricuspid ring 인가</span></button>
+      <button type="button" id="step-2" data-step="2"><b>Mitral</b><span>V1 delta positive</span></button>
+      <button type="button" id="step-3" data-step="3"><b>Tricuspid</b><span>V1 delta negative · isoelectric</span></button>
     </div>
     <p class="look" id="look" hidden></p>
+    <div class="sites" id="trans" role="group" aria-label="QRS transition" hidden></div>
+    <p class="look" id="look2" hidden></p>
     <div class="sites" id="sites" role="group" aria-label="bypass tract 자리"></div>
     <div class="leads" id="leads"></div>
     <div class="say" id="say"></div>
@@ -183,11 +188,13 @@ var SITES = {
   'T-PS':{ring:'t',deg:-135,arc:-135,name:'PS',ko:'아래·중격 쪽'},
   'T-AS':{ring:'t',deg:135, arc:135, name:'AS',ko:'위·중격 쪽'}
 };
-var PAIR = {'T-AS':'T-PS','T-PS':'T-AS','T-AL':'T-PL','T-PL':'T-AL'};      // QRS transition 을 먼저 본 뒤에 남는 짝(중격 쪽 둘 · 바깥벽 쪽 둘)
-var PAPER = {'T-AS':'II or III','T-PS':'aVL or aVR','T-AL':'II','T-PL':'aVL'};
+var PAIR = {'T-AS':'T-PS','T-PS':'T-AS'};      // transition ≤ V3 에서 남는 짝(중격 쪽 둘)
+var PAPER = {'T-AS':'II · III','T-PS':'aVL · aVR','T-AL':'II','T-PL':'aVL','T-AS2':'III','T-PS2':'aVR'};
 Object.keys(SITES).forEach(function(k){ var s = SITES[k];
   s.pos = s.ring==='m' ? onRing(M,RM,s.deg,LATM) : onRing(T,RT,s.deg,LATT);
   s.dir = CEN.clone().sub(s.pos).normalize(); });
+SITES['T-AS'].dir = V(0, -0.9, -0.3).normalize();     // 위·중격 쪽: 흥분이 곧장 아래로 — II 와 III 의 가운데(논문 순서도의 「II or III」)
+SITES['T-PS'].dir = V(0, 0.9, -0.3).normalize();      // 아래·중격 쪽: 흥분이 곧장 위로 — aVR 과 aVL 의 가운데(논문 순서도의 「aVL or aVR」)
 
 /* 유도가 보는 방향 */
 function fr(deg){ var t = deg*Math.PI/180; return V(Math.cos(t), -Math.sin(t), 0); }   // 사지 유도: 육축 각도
@@ -346,14 +353,22 @@ function label(text, cls, pos, when){ var el = document.createElement('div'); el
   var o = {el:el, pos:pos, when:when||null}; labels.push(o); return o; }
 label('Mitral ring', 'm', M.clone().add(E1.clone().multiplyScalar(RM+1.9)).add(E2.clone().multiplyScalar(0.1)));
 label('Tricuspid ring', 't', T.clone().add(E1.clone().multiplyScalar(-RT-2.1)).add(E2.clone().multiplyScalar(0.1)));
-var v1lab = label('V1', 'ld', V1POS.clone().add(V(-0.2,0.75,0.5)), 1);
+var MINI = '<svg viewBox="0 0 60 34" preserveAspectRatio="none" aria-hidden="true"><line class="base" x1="0" x2="60" y1="18" y2="18"/><polyline class="tr"/><polyline class="dl"/></svg>';
+function waved(o){ o.el.classList.add('wv'); o.el.innerHTML = '<span>'+o.el.textContent+'</span>'+MINI; return o; }
+var v1lab = waved(label('V1', 'ld dw', V1POS.clone().add(V(-0.6,0.75,2.0)), 1));
 var dirF = label('앞', 'dir', V(0,0,8.5), 1), dirB = label('뒤', 'dir', V(0,0,-7.2), 1); label('오른쪽', 'dir', V(-10.0,0,-3.4)); label('왼쪽', 'dir', V(10.0,0,-3.4));
-var elecLabs = {}; CHEST.forEach(function(k){ elecLabs[k] = label(k, 'ld', EL[k].clone().add(EL[k].clone().normalize().multiplyScalar(0.95)), 4); });
+var elecLabs = {}, LABANG = {V1:132,V2:103,V3:78,V4:53,V5:23,V6:-6};      // 파형이 서로 안 겹치게 전극보다 조금 벌려 놓는다
+CHEST.forEach(function(k){ var t = LABANG[k]*Math.PI/180; elecLabs[k] = waved(label(k, 'ld', V(9.5*1.2*Math.cos(t), 0, 6.5*1.3*Math.sin(t)), 4)); });
 label('RV', 'dir', B.clone().add(A.clone().multiplyScalar(3.2)).add(E1.clone().multiplyScalar(-2.6)), 4); label('LV', 'dir', B.clone().add(A.clone().multiplyScalar(2.2)).add(E1.clone().multiplyScalar(2.9)), 4);
 var qLab = label('QRS 전체', 'note', V(0,0,0), 4), ghLab = label('', 't', V(0,0,0), 3);
 var zoneLabs = {};
 Object.keys(SITES).forEach(function(k){ var s = SITES[k], mid = s.arc === undefined ? s.deg : s.arc;
   zoneLabs[k] = label(s.name, s.ring, s.ring==='m' ? onRing(M, RM+0.85, mid, LATM) : onRing(T, RT+0.85, mid, LATT)); });
+[['T-AS2','T-AS',V(-0.4,-0.75,-0.5),[-0.9,-0.8,-0.55,-0.1,0.5,0.8]], ['T-PS2','T-PS',V(-0.7,0.45,-0.55),[-0.6,-0.5,-0.3,0.05,0.6,0.9]]].forEach(function(v){
+  var b = SITES[v[1]], L = SITES['T-PL'].sim;      // transition > V3 인데 중격 쪽인 경우(논문 순서도의 III → AS, aVR → PS). 모형 계산이 아니라 순서도대로 놓는다
+  SITES[v[0]] = {ring:'t', deg:b.deg, arc:b.arc, name:b.name, ko:b.ko, pos:b.pos, base:v[1], dir:v[2].normalize(), sim:{T:b.sim.T, tmax:b.sim.tmax, reach:L.reach, pot:v[3], q:L.q}};
+  zoneArcs[v[0]] = zoneArcs[v[1]]; zoneLabs[v[0]] = zoneLabs[v[1]]; });
+['T-AL','T-PL','T-AS2','T-PS2'].forEach(function(k){ SITES[k].late = true; });
 var noneLab = label('구역 없음', 'note', onRing(M, RM+1.0, 118, LATM));
 var leadLabs = {}; LIMB.forEach(function(k){ leadLabs[k] = label(k, 'ld', LEADS[k].clone().multiplyScalar(HEXR+0.7), 2); });
 
@@ -362,7 +377,8 @@ var st = {step:1, site:'M-PL', t:0, playing:!reduce, xray:false};
 if (reduce) st.t = 1;
 var HASH = {'v1-mitral':[1,'M-PL'], 'v1-tricuspid':[1,'T-AL'], 'limb-ps':[2,'M-PS'], 'limb-pl':[2,'M-PL'], 'limb-al':[2,'M-AL'],
   'tri-limb-as':[3,'T-AS'], 'tri-limb-al':[3,'T-AL'], 'tri-limb-ps':[3,'T-PS'], 'tri-limb-pl':[3,'T-PL'],
-  'tri-trans-as':[4,'T-AS'], 'tri-trans-al':[4,'T-AL'], 'tri-trans-ps':[4,'T-PS'], 'tri-trans-pl':[4,'T-PL']};
+  'tri-trans-as':[4,'T-AS'], 'tri-trans-al':[4,'T-AL'], 'tri-trans-ps':[4,'T-PS'], 'tri-trans-pl':[4,'T-PL'],
+  'tri-limb-as-late':[3,'T-AS2'], 'tri-limb-ps-late':[3,'T-PS2'], 'tri-trans-as-late':[4,'T-AS2'], 'tri-trans-ps-late':[4,'T-PS2']};
 function viewOf(step){ return (step===1 || step===4) ? 'top' : 'front'; }
 var DUR = 5200, maxR = 9.2, T0 = 0.26;
 
@@ -388,79 +404,96 @@ stage.addEventListener('pointerup', function(){ drag = null; }); stage.addEventL
 stage.addEventListener('wheel', function(e){ e.preventDefault(); goalD = null; DIST = Math.min(52, Math.max(15, DIST*(1+Math.sign(e.deltaY)*0.07))); }, {passive:false});
 
 /* ── 오른쪽: 자리 단추, 설명, 유도 파형 ── */
-var sitesEl = document.getElementById('sites'), sayEl = document.getElementById('say'), lookEl = document.getElementById('look'), leadsEl = document.getElementById('leads');
+var transEl = document.getElementById('trans'), look2El = document.getElementById('look2'), sitesEl = document.getElementById('sites'), sayEl = document.getElementById('say'), lookEl = document.getElementById('look'), leadsEl = document.getElementById('leads');
 var pathEl = document.getElementById('path'), reachEl = document.getElementById('reach'), reachFill = reachEl.querySelector('.fill'), reachTick = reachEl.querySelector('.tick');
 function proj(site, lead){ return SITES[site].dir.dot(LEADS[lead]); }
 function mostPositive(site){ var best = null; PICK.forEach(function(k){ if (best===null || proj(site,k) > proj(site,best)) best = k; }); return best; }
-function buildSites(){ sitesEl.innerHTML = '';
+function buildSites(){ sitesEl.innerHTML = ''; var late = !!SITES[st.site].late;
   var list = st.step===1 ? []
            : st.step===2 ? [['M-PS','PS','아래·중격 쪽','m'], ['M-PL','PL','아래·바깥쪽','m'], ['M-AL','AL','위·바깥쪽','m']]
-                         : [['T-AS','AS','위·중격 쪽','t'], ['T-AL','AL','위·바깥쪽','t'], ['T-PS','PS','아래·중격 쪽','t'], ['T-PL','PL','아래·바깥쪽','t']];
-  sitesEl.classList.toggle('four', st.step >= 3); sitesEl.hidden = !list.length;
+           : late        ? [['T-PL','PL','아래·바깥쪽','t'], ['T-AL','AL','위·바깥쪽','t'], ['T-AS2','AS','위·중격 쪽','t'], ['T-PS2','PS','아래·중격 쪽','t']]
+                         : [['T-AS','AS','위·중격 쪽','t'], ['T-PS','PS','아래·중격 쪽','t']];
+  sitesEl.classList.toggle('four', st.step >= 3 && late); sitesEl.hidden = !list.length;
+  transEl.innerHTML = ''; transEl.hidden = st.step < 3;
+  if (st.step >= 3) [['≤ V3','V1 · V2 · V3 에서 바뀜',false,'T-AS'], ['> V3','V4 · V5 · V6 에서 바뀜',true,'T-PL']].forEach(function(it){ var b = document.createElement('button'); b.type = 'button'; b.className = 't';
+    b.innerHTML = '<b>transition '+it[0]+'</b><span>'+it[1]+'</span>'; b.setAttribute('aria-pressed', late===it[2] ? 'true':'false');
+    b.addEventListener('click', function(){ pick(4, it[3]); }); transEl.appendChild(b); });
   list.forEach(function(it){ var b = document.createElement('button'); b.type = 'button'; b.className = it[3]; b.id = 'site-'+it[0]; b.dataset.site = it[0];
     b.innerHTML = '<b>'+it[1]+'</b><span>'+it[2]+'</span>'; b.setAttribute('aria-pressed', st.site===it[0] ? 'true':'false');
-    b.addEventListener('click', function(){ pick(st.step, it[0]); }); sitesEl.appendChild(b); }); }
+    b.addEventListener('click', function(){ pick(st.step >= 3 ? 3 : st.step, it[0]); }); sitesEl.appendChild(b); }); }
 var LOOK = {
   "2":'<b>다음에 볼 것</b>delta max — delta wave 가 가장 크게 positive 인 유도가 어느 것인가',
-  "3":'<b>다음에 볼 것</b>① QRS transition 이 ≤ V3 인가, &gt; V3 인가<br>② 그다음 — delta max 가 어느 유도인가' };
+  "3":'<b>다음에 볼 것 ①</b>QRS transition — 흉부 유도가 V3 이하에서 바뀌는가, V3 을 넘어서 바뀌는가',
+  "3b":'<b>그다음 ②</b>delta max — delta wave 가 가장 크게 positive 인 유도가 어느 것인가' };
 var SAY = {
-  "1:M-PL":'V1 에서 delta wave 가 <b class="v">positive</b> 이면 <b class="m">Mitral ring</b>, <b class="v">negative</b> 이거나 isoelectric 이면 <b class="t">Tricuspid ring</b> 입니다.<small>Mitral ring 은 심장의 왼쪽 뒤에 있어서, 여기서 시작한 흥분이 앞·오른쪽, 곧 V1 쪽으로 옵니다. Tricuspid ring 은 V1 바로 밑, 오른쪽 앞에 있어서, 여기서 시작한 흥분이 V1 에서 멀어집니다. 그림은 두 경우를 번갈아 보여 줍니다.</small>',
-  "1:T-AL":'V1 에서 delta wave 가 <b class="v">positive</b> 이면 <b class="m">Mitral ring</b>, <b class="v">negative</b> 이거나 isoelectric 이면 <b class="t">Tricuspid ring</b> 입니다.<small>Mitral ring 은 심장의 왼쪽 뒤에 있어서, 여기서 시작한 흥분이 앞·오른쪽, 곧 V1 쪽으로 옵니다. Tricuspid ring 은 V1 바로 밑, 오른쪽 앞에 있어서, 여기서 시작한 흥분이 V1 에서 멀어집니다. 그림은 두 경우를 번갈아 보여 줍니다.</small>',
+  "1:M-PL":'<b>먼저 V1 의 delta wave 를 봅니다.</b> QRS 전체가 아니라, QRS 가 시작하는 처음의 뭉툭한 부분(굵은 초록 선)입니다.<br>V1 에서 delta wave 가 <b class="v">positive</b> 이면 <b class="m">Mitral ring</b>, <b class="v">negative</b> 이거나 isoelectric 이면 <b class="t">Tricuspid ring</b> 입니다.<small>Mitral ring 은 심장의 왼쪽 뒤에 있어서, 여기서 시작한 흥분이 앞·오른쪽, 곧 V1 쪽으로 옵니다. Tricuspid ring 은 V1 바로 밑, 오른쪽 앞에 있어서, 여기서 시작한 흥분이 V1 에서 멀어집니다. 그림은 두 경우를 번갈아 보여 줍니다.</small>',
+  "1:T-AL":'<b>먼저 V1 의 delta wave 를 봅니다.</b> QRS 전체가 아니라, QRS 가 시작하는 처음의 뭉툭한 부분(굵은 초록 선)입니다.<br>V1 에서 delta wave 가 <b class="v">positive</b> 이면 <b class="m">Mitral ring</b>, <b class="v">negative</b> 이거나 isoelectric 이면 <b class="t">Tricuspid ring</b> 입니다.<small>Mitral ring 은 심장의 왼쪽 뒤에 있어서, 여기서 시작한 흥분이 앞·오른쪽, 곧 V1 쪽으로 옵니다. Tricuspid ring 은 V1 바로 밑, 오른쪽 앞에 있어서, 여기서 시작한 흥분이 V1 에서 멀어집니다. 그림은 두 경우를 번갈아 보여 줍니다.</small>',
   "2:M-PS":'delta max 가 <b class="h">aVL</b> 이면 <b class="m">PS</b>(아래·중격 쪽)입니다.<small>여기서 시작한 흥분은 위·왼쪽으로 갑니다.</small>',
   "2:M-PL":'delta max 가 <b class="h">aVR</b> 이면 <b class="m">PL</b>(아래·바깥쪽)입니다.<small>여기서 시작한 흥분은 위·오른쪽으로 갑니다. 거의 앞으로 오는 흥분이라 사지 유도에서는 작게 보입니다. 논문 순서도에는 「II or aVR」로 적혀 있습니다.</small>',
   "2:M-AL":'delta max 가 <b class="h">III</b> 이면 <b class="m">AL</b>(위·바깥쪽)입니다.<small>여기서 시작한 흥분은 아래·오른쪽으로 갑니다. 고리의 회색 부분은 대동맥판과 맞닿은 자리라 구역이 없습니다. 그래서 Mitral 은 PS · PL · AL 셋뿐입니다.</small>',
-  "3:T-AS":'<b>①</b> QRS transition 이 <b class="h">≤ V3</b> 이면 중격 쪽, 곧 <b class="t">AS</b> 아니면 <b class="t">PS</b> 입니다.<br><b>②</b> delta max 가 <b class="h">II</b>(또는 III)이면 위쪽, 곧 <b class="t">AS</b>(위·중격 쪽)입니다.<small>바깥벽에서 시작한 흥분은 우심실을 다 건너야 좌심실에 닿으므로 흉부 유도가 일찍 바뀔 수 없습니다. 그래서 transition 이 이르면 중격 쪽으로 정해집니다. 중격 쪽 둘은 위·아래로 갈립니다 — AS 는 고리의 위쪽이라 흥분이 아래로 가서 II · III 가 positive 입니다. 논문 순서도에는 「II or III」로 적혀 있습니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 가 보이고, 「앞에서」를 누르면 사지 유도가 보입니다(흐린 화살표가 남은 짝인 PS).</small>',
-  "3:T-AL":'<b>①</b> QRS transition 이 <b class="h">&gt; V3</b> 입니다. 바깥벽 쪽이면 늘 이렇게 늦습니다. 다만 중격 쪽도 늦을 수 있어서, 여기서는 아직 정해지지 않습니다.<br><b>②</b> delta max 가 <b class="h">II</b> 이면 <b class="t">AL</b>(위·바깥쪽)입니다.<small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 논문 순서도는 이 가지에서 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS. 이 모형에는 transition 이 늦은 중격 쪽 자리는 그려 두지 않았습니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 가 보이고, 「앞에서」를 누르면 사지 유도가 보입니다(흐린 화살표가 남은 짝인 PL).</small>',
-  "3:T-PS":'<b>①</b> QRS transition 이 <b class="h">≤ V3</b> 이면 중격 쪽, 곧 <b class="t">AS</b> 아니면 <b class="t">PS</b> 입니다.<br><b>②</b> delta max 가 <b class="h">aVL</b>(또는 aVR)이면 아래쪽, 곧 <b class="t">PS</b>(아래·중격 쪽)입니다.<small>바깥벽에서 시작한 흥분은 우심실을 다 건너야 좌심실에 닿으므로 흉부 유도가 일찍 바뀔 수 없습니다. 그래서 transition 이 이르면 중격 쪽으로 정해집니다. 중격 쪽 둘은 위·아래로 갈립니다 — PS 는 고리의 아래쪽이라 흥분이 위로 가서 aVL · aVR 이 positive 입니다. 논문 순서도에는 「aVL or aVR」로 적혀 있습니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 가 보이고, 「앞에서」를 누르면 사지 유도가 보입니다(흐린 화살표가 남은 짝인 AS).</small>',
-  "3:T-PL":'<b>①</b> QRS transition 이 <b class="h">&gt; V3</b> 입니다. 바깥벽 쪽이면 늘 이렇게 늦습니다. 다만 중격 쪽도 늦을 수 있어서, 여기서는 아직 정해지지 않습니다.<br><b>②</b> delta max 가 <b class="h">aVL</b> 이면 <b class="t">PL</b>(아래·바깥쪽)입니다.<small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 논문 순서도는 이 가지에서 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS. 이 모형에는 transition 이 늦은 중격 쪽 자리는 그려 두지 않았습니다. 이 모형에서는 고리의 아래쪽으로 갈수록 transition 이 빨라져, PL 을 바깥쪽 가까이에 잡았습니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 가 보이고, 「앞에서」를 누르면 사지 유도가 보입니다(흐린 화살표가 남은 짝인 AL).</small>' };
+  "3:T-AS":'QRS transition 이 <b class="h">≤ V3</b> 이고 delta max 가 <b class="h">II 또는 III</b> 이면 <b class="t">AS</b>(위·중격 쪽)입니다.<small>AS 는 고리의 위쪽이라 흥분이 아래로 갑니다. 그래서 아래를 보는 II · III 가 positive 입니다(흐린 화살표는 남은 짝인 PS).</small><small>바깥벽에서 시작한 흥분은 우심실을 다 건너야 좌심실에 닿으므로 흉부 유도가 일찍 바뀔 수 없습니다. 그래서 transition 이 이르면 중격 쪽, 곧 AS 아니면 PS 로 정해지고, 남은 것은 위냐 아래냐뿐입니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>',
+  "3:T-PS":'QRS transition 이 <b class="h">≤ V3</b> 이고 delta max 가 <b class="h">aVL 또는 aVR</b> 이면 <b class="t">PS</b>(아래·중격 쪽)입니다.<small>PS 는 고리의 아래쪽이라 흥분이 위로 갑니다. 그래서 위를 보는 aVL · aVR 이 positive 입니다(흐린 화살표는 남은 짝인 AS).</small><small>바깥벽에서 시작한 흥분은 우심실을 다 건너야 좌심실에 닿으므로 흉부 유도가 일찍 바뀔 수 없습니다. 그래서 transition 이 이르면 중격 쪽, 곧 AS 아니면 PS 로 정해지고, 남은 것은 위냐 아래냐뿐입니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>',
+  "3:T-PL":'QRS transition 이 <b class="h">&gt; V3</b> 이고 delta max 가 <b class="h">aVL</b> 이면 <b class="t">PL</b>(아래·바깥쪽)입니다.<small>여기서 시작한 흥분은 위·왼쪽으로 갑니다.</small><small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 다만 중격 쪽도 늦을 수 있어서 네 자리가 다 남고, 논문 순서도는 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>',
+  "3:T-AL":'QRS transition 이 <b class="h">&gt; V3</b> 이고 delta max 가 <b class="h">II</b> 이면 <b class="t">AL</b>(위·바깥쪽)입니다.<small>여기서 시작한 흥분은 아래·왼쪽으로 갑니다.</small><small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 다만 중격 쪽도 늦을 수 있어서 네 자리가 다 남고, 논문 순서도는 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>',
+  "3:T-AS2":'QRS transition 이 <b class="h">&gt; V3</b> 이고 delta max 가 <b class="h">III</b> 이면 <b class="t">AS</b>(위·중격 쪽)입니다.<small>흥분이 아래·오른쪽으로 갑니다.</small><small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 다만 중격 쪽도 늦을 수 있어서 네 자리가 다 남고, 논문 순서도는 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS.</small><small>이 자리의 화살표와 흉부 유도는 모형이 계산한 것이 아니라 논문 순서도대로 그린 것입니다. 모형의 계산에서는 중격 쪽이 늘 이른 transition 으로 나옵니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>',
+  "3:T-PS2":'QRS transition 이 <b class="h">&gt; V3</b> 이고 delta max 가 <b class="h">aVR</b> 이면 <b class="t">PS</b>(아래·중격 쪽)입니다.<small>흥분이 위·오른쪽으로 갑니다.</small><small>바깥벽 쪽은 흥분이 우심실을 다 건너야 좌심실에 닿으므로, LBBB 처럼 흉부 유도가 늦게 바뀝니다. 다만 중격 쪽도 늦을 수 있어서 네 자리가 다 남고, 논문 순서도는 네 유도를 하나씩 씁니다 — aVL 이면 PL, II 이면 AL, III 이면 AS, aVR 이면 PS.</small><small>이 자리의 화살표와 흉부 유도는 모형이 계산한 것이 아니라 논문 순서도대로 그린 것입니다. 모형의 계산에서는 중격 쪽이 늘 이른 transition 으로 나옵니다.</small><small>「위에서」를 누르면 가슴 둘레의 V1~V6 전극 밑에 그 유도의 QRS 가 작게 보이고, 「앞에서」를 누르면 사지 유도가 보입니다.</small>' };
 var moreOpen = false;
 function fold(){ var sm = sayEl.querySelectorAll('small'); if (!sm.length) return; var d = document.createElement('details'); d.className = 'more'; d.open = moreOpen;
   d.innerHTML = '<summary>왜 그런가</summary>'; Array.prototype.forEach.call(sm, function(x){ d.appendChild(x); });
   d.addEventListener('toggle', function(){ moreOpen = d.open; }); sayEl.appendChild(d); }
-function buildPath(){ var S = SITES[st.site], isM = S.ring==='m', out = [['', isM ? 'V1 positive' : 'V1 negative · isoelectric']];
+function buildPath(){ var S = SITES[st.site], isM = S.ring==='m', out = [['', isM ? 'V1 delta positive' : 'V1 delta negative · isoelectric']];
   if (st.step===1) out.push([S.ring, isM ? 'Mitral ring' : 'Tricuspid ring']);
   else if (st.step===2){ out.push(['hot', 'delta max '+mostPositive(st.site)]); out.push(['m', S.name]); }
-  else { var early = transition(st.site) <= 2;     // Tricuspid: transition 먼저, delta max 는 그다음
-    out.push(['hot', 'transition '+(early ? '≤' : '>')+' V3']); out.push(['', early ? 'AS 또는 PS' : '아직 넷']);
-    out.push(['hot', 'delta max '+mostPositive(st.site)]); out.push(['t', S.name]); }
+  else { out.push(['hot', 'transition '+(S.late ? '>' : '≤')+' V3']);     // Tricuspid: transition 먼저, delta max 는 그다음
+    out.push(['hot', 'delta max '+PAPER[st.site]]); out.push(['t', S.name]); }
   pathEl.innerHTML = out.map(function(o){ return '<span class="chip '+o[0]+'">'+o[1]+'</span>'; }).join('<span class="arr">→</span>'); }
+function mini(o, pts, delta){ var X0 = delta ? 0.05 : 0.2, X1 = delta ? 0.62 : 0.56, str = function(arr){ return arr.map(function(q){ return ((q[0]-X0)/(X1-X0)*60).toFixed(1)+','+(18-Math.max(-1.15, Math.min(1.25, q[1]))*13).toFixed(1); }).join(' '); };
+  var cut = pts.filter(function(q){ return q[0] >= X0 && q[0] <= X1+0.02; });
+  o.el.querySelector('.tr').setAttribute('points', str(cut));
+  o.el.querySelector('.dl').setAttribute('points', delta ? str(pts.filter(function(q){ return q[0] >= T0-1e-6 && q[0] <= 0.37+1e-6; })) : ''); }
+function stageWaves(){ var sim = SITES[st.site].sim;      // 그림 속 전극 밑의 파형: 다 그려진 한 박동
+  mini(v1lab, wave(proj(st.site,'V1')), true);
+  CHEST.forEach(function(k, n){ mini(elecLabs[k], rs(sim.pot[n]), false); }); }
+function rs(pq){ // 흉부 유도의 QRS 모식: R 과 S 의 크기로 그린다 — 둘이 같아지는 유도가 transition
+  var r = (1+pq)/2, s2 = (1-pq)/2, pts = [[0.2,0],[T0,0]];
+  if (r >= 0.12){ pts.push([0.35,0.3*r]); pts.push([0.40,r]); } else pts.push([0.36,-0.25*s2]);
+  if (s2 >= 0.12) pts.push([0.46,-s2]);
+  pts.push([0.51,0]); pts.push([0.56,0]); return pts; }
 function wave(p, pq){ // 한 박동의 모식: P → 짧은 PR → delta → QRS → T. p = 이 유도에 비친 처음 흥분(delta), pq = QRS 전체(없으면 p 와 같다)
   if (pq === undefined) pq = p;
   var pts = [[0,0],[0.07,0],[0.11,0.10],[0.15,0.13],[0.19,0.10],[0.23,0],[T0,0],[0.37,0.34*p],[0.42,1.0*pq],[0.47,-0.16*pq],[0.52,0],[0.63,0],[0.70,-0.12*pq],[0.76,-0.2*pq],[0.83,-0.1*pq],[0.90,0],[1,0]];
   return pts; }
-var leadEls = {}, leadList = [], STD = ['I','aVR','V1','V4','II','aVL','V2','V5','III','aVF','V3','V6'];
-function buildLeads(){ leadsEl.innerHTML = ''; leadEls = {}; var both = st.step >= 3; leadList = both ? STD : ['V1'].concat(LIMB); leadsEl.classList.toggle('std', both);
-  if (both) ['② 사지 유도', '① 흉부 유도'].forEach(function(tx){ var g = document.createElement('div'); g.className = 'grp'; g.textContent = tx; leadsEl.appendChild(g); });
+var leadEls = {}, leadList = [];
+function buildLeads(){ leadsEl.innerHTML = ''; leadEls = {}; leadList = ['V1'].concat(LIMB);
   leadList.forEach(function(k){
-    var d = document.createElement('div'); d.className = 'lead'+(k==='V1' && !both ?' v1':''); d.id = 'lead-'+k;
+    var d = document.createElement('div'); d.className = 'lead'+(k==='V1' ?' v1':''); d.id = 'lead-'+k;
     d.innerHTML = '<span class="nm">'+k+'</span><span class="tag"></span><svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><line class="base" x1="0" x2="200" y1="34" y2="34"/><polyline class="tr"/><polyline class="dl"/></svg>';
     leadsEl.appendChild(d); leadEls[k] = d; }); }
 function drawLeads(){ var both = st.step >= 3, sim = SITES[st.site].sim, hotLimb = st.step >= 2 ? mostPositive(st.site) : null, hotChest = both ? CHEST[transition(st.site)] : null;
   leadList.forEach(function(k){ var ci = both ? CHEST.indexOf(k) : -1, isChest = ci >= 0, p = proj(st.site,k), el = leadEls[k], pts = isChest ? wave(p, sim.pot[ci]) : wave(p), amp = 22;
-    if (isChest) p = sim.pot[ci];
     var seen = pts.filter(function(q){ return q[0] <= st.t+1e-6; });
     if (seen.length < pts.length){ var a = seen[seen.length-1], b = pts[seen.length], f = (st.t-a[0])/(b[0]-a[0]); seen.push([st.t, a[1]+(b[1]-a[1])*f]); }
     var str = function(arr){ return arr.map(function(q){ return (q[0]*200).toFixed(1)+','+(34-q[1]*amp).toFixed(1); }).join(' '); };
     el.querySelector('.tr').setAttribute('points', str(seen));
     el.querySelector('.dl').setAttribute('points', str(seen.filter(function(q){ return q[0] >= T0-1e-6 && q[0] <= 0.37+1e-6; })));
-    var tag = p > 0.15 ? 'positive' : (p < -0.15 ? 'negative' : 'isoelectric'), hot = isChest ? k===hotChest : k===hotLimb;
-    el.querySelector('.tag').textContent = hot ? (isChest ? 'transition' : 'delta max') : tag;
+    var tag = p > 0.15 ? 'positive' : (p < -0.15 ? 'negative' : 'isoelectric'), hot = !isChest && hotLimb && PICK.indexOf(k) >= 0 && proj(st.site,k) > proj(st.site,hotLimb)-0.02;      // 둘이 같으면 둘 다
+    el.querySelector('.tag').textContent = hot ? 'delta max' : (k==='V1' ? 'delta '+tag : tag);
     el.classList.toggle('hot', hot || (st.step===1 && k==='V1'));
     el.classList.toggle('dim', st.step===1 && k!=='V1'); });
-  LIMB.forEach(function(k){ leadLabs[k].el.classList.toggle('hot', k===hotLimb); });
+  LIMB.forEach(function(k){ leadLabs[k].el.classList.toggle('hot', !!hotLimb && PICK.indexOf(k) >= 0 && proj(st.site,k) > proj(st.site,hotLimb)-0.02); });
   CHEST.forEach(function(k){ elecLabs[k].el.classList.toggle('hot', st.step===4 && k===hotChest); });
   v1lab.el.classList.toggle('hot', st.step===1); }
 function pick(step, site, keepHash){ st.step = step; st.site = site; st.t = reduce ? 1 : 0; st.playing = !reduce; last = null;
   [1,2,3].forEach(function(n){ document.getElementById('step-'+n).setAttribute('aria-pressed', (step===n || (n===3 && step===4))?'true':'false'); });
-  buildSites(); buildLeads(); buildPath(); sayEl.innerHTML = SAY[Math.min(step,3)+':'+site] || ''; fold(); lookEl.innerHTML = LOOK[Math.min(step,3)] || ''; lookEl.hidden = step === 1; setView(viewOf(step)); paint();
-  reachEl.hidden = step < 3; reachTick.style.left = (SITES[site].sim.reach/TG*100).toFixed(1)+'%';
-  if (step>=3){ ghLab.el.textContent = SITES[PAIR[site]].name; var gd = SITES[PAIR[site]].dir; ghLab.pos.set(gd.x, gd.y, 0).multiplyScalar(4.2).add(V(0.5,-0.55,0)); }
+  buildSites(); buildLeads(); buildPath(); sayEl.innerHTML = SAY[Math.min(step,3)+':'+site] || ''; fold(); lookEl.innerHTML = LOOK[Math.min(step,3)] || ''; lookEl.hidden = step === 1; look2El.innerHTML = LOOK['3b']; look2El.hidden = step < 3; setView(viewOf(step)); paint();
+  reachEl.hidden = step < 3 || !!SITES[site].base; reachTick.style.left = (SITES[site].sim.reach/TG*100).toFixed(1)+'%';
+  if (step>=3 && PAIR[site]){ ghLab.el.textContent = SITES[PAIR[site]].name; var gd = SITES[PAIR[site]].dir; ghLab.pos.set(gd.x, gd.y, 0).multiplyScalar(4.2).add(V(0.5,-0.55,0)); }
   document.getElementById('play').textContent = st.playing ? '멈춤' : '재생';
   if (!keepHash){ var name = Object.keys(HASH).filter(function(h){ return HASH[h][0]===step && HASH[h][1]===site; })[0];
     try { if (name) history.replaceState(null, '', '#'+name); } catch(e){} } }
 document.getElementById('step-1').addEventListener('click', function(){ pick(1, 'M-PL'); });
 document.getElementById('step-2').addEventListener('click', function(){ pick(2, 'M-PS'); });
-document.getElementById('step-3').addEventListener('click', function(){ pick(4, SITES[st.site].ring==='t' && st.step>=3 ? st.site : 'T-PS'); });
+document.getElementById('step-3').addEventListener('click', function(){ pick(4, SITES[st.site].ring==='t' && st.step>=3 ? st.site : 'T-AS'); });
 Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function(b){ b.addEventListener('click', function(){ setView(b.dataset.view); }); });
 var playBtn = document.getElementById('play'), scrub = document.getElementById('scrub');
 playBtn.addEventListener('click', function(){ if (st.t >= 1) st.t = 0; st.playing = !st.playing; last = null; playBtn.textContent = st.playing ? '멈춤' : '재생'; });
@@ -474,16 +507,18 @@ function paint(){ ['stage','mitral','tricuspid','vector','hot','muscle','muscle-
   qMat.color.copy(col.fg); ghMat.color.copy(col.vector);
   CHEST.forEach(function(k, n){ elecDots[k].material.color.copy(SITES[st.site].sim.pot[n] > 0 ? col.fg : col.chest); });
   chestMat.color.copy(col.chest); v1dot.material.color.copy(col.fg); v1line.material.color.copy(col.muted); hexMat.color.copy(col.chest); halo.material.color.copy(col.fg);
-  Object.keys(SITES).forEach(function(k){ var on = k===st.site, base = SITES[k].ring==='m' ? col.mitral : col.tricuspid, m = zoneArcs[k].userData.mat;
+  var cur = SITES[st.site].base || st.site;
+  Object.keys(SITES).forEach(function(k){ if (SITES[k].base) return; var on = k===cur, base = SITES[k].ring==='m' ? col.mitral : col.tricuspid, m = zoneArcs[k].userData.mat;
     m.color.copy(base); m.opacity = on ? 1 : ((st.step===3 && k===PAIR[st.site]) ? 0.62 : 0.3); zoneArcs[k].scale.setScalar(1);
     var show = (st.step===2 && SITES[k].ring==='m') || (st.step>=3 && SITES[k].ring==='t');
     zoneArcs[k].visible = show; zoneLabs[k].when = show ? null : 99; });
   noneArc.visible = st.step===2; hex.visible = (st.step===2 || st.step===3) && !st.xray; noneLab.when = st.step===2 ? null : 99;
-  dirF.when = dirB.when = (st.step===1 || st.step===4) ? null : 99; ghLab.when = hex.visible ? 3 : 99;
+  dirF.when = dirB.when = (st.step===1 || st.step===4) ? null : 99; ghLab.when = (hex.visible && PAIR[st.site]) ? 3 : 99;
   LIMB.forEach(function(k){ leadLabs[k].when = hex.visible ? null : 99; });
   vmat.opacity = st.xray ? 0.14 : 0.9; vmat.depthWrite = !st.xray; capMat.opacity = st.xray ? 0.5 : 0.92;
   chest.visible = st.step===1 || (st.step===4 && !st.xray); v1dot.visible = v1line.visible = st.step===1; elec.visible = st.step===4 && !st.xray;
-  CHEST.forEach(function(k){ elecLabs[k].when = elec.visible ? 4 : 99; }); if (st.step===4) dirF.when = dirB.when = st.xray ? 99 : null; }
+  CHEST.forEach(function(k){ elecLabs[k].when = elec.visible ? 4 : 99; }); if (st.step===4){ dirF.when = 99; dirB.when = st.xray ? 99 : null; }
+  stageWaves(); }
 if (window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: dark)'); (mq.addEventListener ? mq.addEventListener('change', paint) : mq.addListener(paint)); }
 new MutationObserver(paint).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 
@@ -506,7 +541,7 @@ function frame(now){ requestAnimationFrame(frame);
   var p1 = S.dir.dot(LEADS.V1), u = LEADS.V1.clone().multiplyScalar(p1 >= 0 ? 1 : -1);
   v1bar.visible = st.step===1; if (v1bar.visible) setArrow(v1bar, V(0,0,0), u, 4.2*Math.abs(p1)*grow + 0.0);
   if (st.step===2 || st.step===3){ var f = V(S.dir.x, S.dir.y, 0); setArrow(shadow, V(0,0,0), f.clone().normalize(), 4.2*f.length()*grow); } else shadow.visible = false;
-  if (st.step===3){ var g2 = SITES[PAIR[st.site]].dir, f2 = V(g2.x, g2.y, 0); setArrow(ghost, V(0,0,0), f2.clone().normalize(), 4.2*f2.length()); } else ghost.visible = false;
+  if (st.step===3 && PAIR[st.site]){ var g2 = SITES[PAIR[st.site]].dir, f2 = V(g2.x, g2.y, 0); setArrow(ghost, V(0,0,0), f2.clone().normalize(), 4.2*f2.length()); } else ghost.visible = false;
   if (st.step===4){ var fq = V(S.sim.q.x, 0, S.sim.q.z), ql = 5.0*fq.length()*k; setArrow(qarrow, V(0,0,0), fq.clone().normalize(), ql);
     qLab.pos.copy(fq.normalize()).multiplyScalar(ql+1.5); qLab.when = (ql > 0.6 && !st.xray) ? 4 : 99; qarrow.visible = qarrow.visible && !st.xray; } else qarrow.visible = false;
   if (st.step >= 3) reachFill.style.width = (Math.min(1, R/TG)*100).toFixed(1)+'%';
